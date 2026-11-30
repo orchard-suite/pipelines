@@ -1,0 +1,35 @@
+name: Check tag
+description: >
+  Fails unless the release tag names the version the repository's own
+  version file holds, and gives that version without its v. A JSON file is
+  read at .version; any other file is read as its first word.
+inputs:
+  tag:
+    description: The release tag, such as v1.2.3
+    required: true
+  file:
+    description: The file that holds the version, such as VERSION, package.json, or .claude-plugin/plugin.json
+    default: VERSION
+outputs:
+  version:
+    description: The version, without the v
+    value: ${{ steps.check.outputs.version }}
+runs:
+  using: composite
+  steps:
+    - id: check
+      shell: bash
+      env:
+        TAG: ${{ inputs.tag }}
+        FILE: ${{ inputs.file }}
+      run: |
+        set -eu
+        case "$FILE" in
+          *.json) version=$(jq -r .version "$FILE") ;;
+          *) version=$(awk 'NR==1 {print $1}' "$FILE") ;;
+        esac
+        if [ "v$version" != "$TAG" ]; then
+          echo "Tag $TAG does not match $FILE version $version" >&2
+          exit 1
+        fi
+        echo "version=$version" >> "$GITHUB_OUTPUT"

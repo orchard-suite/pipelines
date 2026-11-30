@@ -1,0 +1,102 @@
+name: Sign
+description: >
+  Signs what was pushed by digest, with cosign keyless as the workflow's
+  GitHub identity; attests a syft SBOM to each image; verifies both; and only
+  then gives each its tags, read back to prove they name the signed digest.
+  Everything is signed, and then tagged, at once: one process a reference.
+  A tag can move, so nothing here is signed or verified by tag.
+inputs:
+  refs:
+    description: What to sign, one name@sha256:digest a line
+    required: true
+  sbom:
+    description: "'true' attests a syft SBOM to each; an artifact that is not an image takes 'false'"
+    default: 'true'
+  tags:
+    description: >
+      The tags each reference gets once signed, space separated. {version}
+      is the version without its v and {tag} the release tag. Empty tags
+      nothing, for an artifact pushed under its tag.
+    default: ''
+  version:
+    description: The version, without its v, for {version}
+    default: ''
+  tag:
+    description: The release tag, for {tag}
+    default: ''
+runs:
+  using: composite
+  steps:
+    - uses: orchard-suite/pipelines/actions/tools@v1
+      with:
+        need: ${{ inputs.sbom == 'true' && 'cosign syft' || 'cosign' }}
+    - name: Sign, attest, and verify
+      shell: bash
+      env:
+        REFS: ${{ inputs.refs }}
+        SBOM: ${{ inputs.sbom }}
+        IDENTITY: ^https://github.com/${{ github.repository }}/
+      run: |
+        set -eu
+        # Each cosign keeps its own trust cache (TUF_ROOT): processes running
+        # at once would otherwise contend for one cache's lock.
+        sign() {
+          ref=$1
+          export TUF_ROOT; TUF_ROOT=$(mktemp -d)
+          cosign sign --yes "$ref"
+          cosign verify "$ref" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-identity-regexp "$IDENTITY" > /dev/null
+          if [ "$SBOM" = true ]; then
+            sbom=$(mktemp)
+            syft "registry:$ref" -o spdx-json > "$sbom"
+            cosign attest --yes --predicate "$sbom" --type spdxjson "$ref"
+            cosign verify-attestation "$ref" --type spdxjson \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              --certificate-identity-regexp "$IDENTITY" > /dev/null
+          fi
+        }
+        dir=$(mktemp -d); i=0
+        for ref in $REFS; do
+          case "$ref" in *@sha256:*) ;; *) echo "$ref is not name@sha256:digest" >&2; exit 1 ;; esac
+          i=$((i+1)); ( set -e; sign "$ref" ) > "$dir/$i.log" 2>&1 & echo "$! $i $ref" >> "$dir/jobs"
+        done
+        [ "$i" -gt 0 ] || { echo "nothing to sign" >&2; exit 1; }
+        failed=0
+        while read -r pid n ref; do
+          if wait "$pid"; then echo "signed $ref"; else echo "FAILED $ref" >&2; failed=1; fi
+          cat "$dir/$n.log"
+        done < "$dir/jobs"
+        exit $failed
+    # Last: whatever follows a tag sees one only once the digest it names is
+    # signed and verified.
+    - name: Tag
+      if: inputs.tags != ''
+      shell: bash
+      env:
+        REFS: ${{ inputs.refs }}
+        TAGS: ${{ inputs.tags }}
+        VERSION: ${{ inputs.version }}
+        TAG: ${{ inputs.tag }}
+      run: |
+        set -eu
+        tag() {
+          ref=$1; name=${ref%@*}; digest=${ref#*@}
+          for t in $TAGS; do
+            t=${t//\{version\}/$VERSION}; t=${t//\{tag\}/$TAG}
+            docker buildx imagetools create --tag "$name:$t" "$ref"
+            got=$(docker buildx imagetools inspect "$name:$t" --format '{{json .Manifest.Digest}}' | tr -d '"')
+            [ "$got" = "$digest" ] || { echo "$name:$t is $got, not the signed $digest" >&2; exit 1; }
+            echo "$name:$t is $digest"
+          done
+        }
+        dir=$(mktemp -d); i=0
+        for ref in $REFS; do
+          i=$((i+1)); ( set -e; tag "$ref" ) > "$dir/$i.log" 2>&1 & echo "$! $i $ref" >> "$dir/jobs"
+        done
+        failed=0
+        while read -r pid n ref; do
+          if wait "$pid"; then :; else echo "FAILED $ref" >&2; failed=1; fi
+          cat "$dir/$n.log"
+        done < "$dir/jobs"
+        exit $failed

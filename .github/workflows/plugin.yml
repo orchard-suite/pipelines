@@ -1,0 +1,103 @@
+name: Plugin
+
+# Publishes an agent plugin of a release tag as a zip, pushed as one OCI
+# artifact, <image>:plugin-<version>, and signed with cosign keyless as the
+# calling workflow's GitHub identity, so an estate's marketplace can take it
+# as an archive source with no GitHub credential. The zip's sha256 is the
+# artifact's single layer digest. The tag must match the plugin's manifest.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: The release tag, such as v1.2.3
+        type: string
+        required: true
+      image:
+        description: The package the artifact is pushed to, such as ghcr.io/acme/app
+        type: string
+        required: true
+      name:
+        description: The plugin's name, the zip's first word
+        type: string
+        required: true
+      files:
+        description: >
+          What goes in the zip, one `source destination` a line, each path
+          relative to the repository and to the zip's root. A folder is
+          copied whole. The manifest, .claude-plugin/plugin.json, always goes.
+        type: string
+        default: |
+          skills skills
+          .mcp.json .mcp.json
+    outputs:
+      digest:
+        description: The signed artifact's digest
+        value: ${{ jobs.plugin.outputs.digest }}
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+
+jobs:
+  plugin:
+    runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.tag }}
+      - id: version
+        uses: orchard-suite/pipelines/actions/check-tag@v1
+        with:
+          tag: ${{ inputs.tag }}
+          file: .claude-plugin/plugin.json
+      - name: Zip the plugin
+        id: zip
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          NAME: ${{ inputs.name }}
+          FILES: ${{ inputs.files }}
+        run: |
+          set -eu
+          stage=$(mktemp -d)
+          mkdir -p "$stage/.claude-plugin"
+          cp .claude-plugin/plugin.json "$stage/.claude-plugin/"
+          while read -r src dest; do
+            [ -n "$src" ] || continue
+            [ -e "$src" ] || { echo "$src is not in the repository" >&2; exit 1; }
+            mkdir -p "$(dirname "$stage/$dest")"
+            cp -R "$src" "$stage/$dest"
+          done <<< "$FILES"
+          zip="$NAME-plugin-$VERSION.zip"
+          (cd "$stage" && zip -qr -X "$GITHUB_WORKSPACE/$zip" .)
+          echo "file=$zip" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(sha256sum "$zip" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: orchard-suite/pipelines/actions/tools@v1
+        with:
+          need: cosign oras
+      - name: Push the plugin as an OCI artifact
+        id: push
+        env:
+          REF: ${{ inputs.image }}:plugin-${{ steps.version.outputs.version }}
+          VERSION: ${{ steps.version.outputs.version }}
+          FILE: ${{ steps.zip.outputs.file }}
+          SHA256: ${{ steps.zip.outputs.sha256 }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          echo "$TOKEN" | oras login ghcr.io -u "${{ github.actor }}" --password-stdin
+          oras push "$REF" \
+            --artifact-type application/vnd.orchard-suite.claude-plugin.v1+zip \
+            --annotation "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+            --annotation "org.opencontainers.image.version=$VERSION" \
+            --format go-template='{{.digest}}' \
+            "$FILE:application/zip" > "$RUNNER_TEMP/digest.txt"
+          digest=$(cat "$RUNNER_TEMP/digest.txt")
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "- \`$REF\` ($digest), zip sha256 \`$SHA256\`" >> "$GITHUB_STEP_SUMMARY"
+      - uses: orchard-suite/pipelines/actions/sign@v1
+        with:
+          refs: ${{ inputs.image }}@${{ steps.push.outputs.digest }}
+          sbom: 'false'

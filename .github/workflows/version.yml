@@ -1,0 +1,79 @@
+name: Version
+
+# Verifies the landing proof of the commit on main, then cuts the version:
+# release-damnit writes the version files, commits them, tags that commit,
+# pushes both, and creates the releases. The landing already ran the full
+# check on the machine that landed, and the proof says so; a commit without
+# a valid proof stops here, so a plain push never releases.
+#
+# Only this job holds the release lock, so a release waits for the one
+# before it to tag, never for it to build.
+on:
+  workflow_call:
+    inputs:
+      allowed-signers:
+        description: The estate's allowed signers, usually vars.RELEASE_DAMNIT_ALLOWED_SIGNERS
+        type: string
+        required: true
+      tag-match:
+        description: >
+          The tags that build, as an extended regular expression; `tag` is
+          the first pushed tag it matches. The default takes a bare vX.Y.Z,
+          never a module's own tag such as reader/v1.2.3.
+        type: string
+        default: '^v[0-9]'
+    outputs:
+      released:
+        description: "'true' when any version was cut"
+        value: ${{ jobs.version.outputs.released }}
+      tag:
+        description: The first pushed tag that matches tag-match; empty when none
+        value: ${{ jobs.version.outputs.tag }}
+      version:
+        description: That tag's version, without its v
+        value: ${{ jobs.version.outputs.version }}
+      tags:
+        description: Every pushed tag, space separated
+        value: ${{ jobs.version.outputs.tags }}
+
+permissions:
+  contents: write
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    outputs:
+      released: ${{ steps.release.outputs.released }}
+      tags: ${{ steps.release.outputs.tags }}
+      tag: ${{ steps.pick.outputs.tag }}
+      version: ${{ steps.pick.outputs.version }}
+    steps:
+      # The branch tip, not the pushed commit: a run queued behind another
+      # release must see that release's version commit and tags.
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+      # At a release tag the action downloads its own binary in seconds.
+      - id: release
+        uses: dsswift/release-damnit@v1.16.0
+        with:
+          verify: 'true'
+          allowed-signers: ${{ inputs.allowed-signers }}
+          since-last-release: 'true'
+          publish: 'true'
+      - id: pick
+        env:
+          TAGS: ${{ steps.release.outputs.tags }}
+          MATCH: ${{ inputs.tag-match }}
+        run: |
+          tag=""
+          for t in $TAGS; do
+            if printf '%s\n' "$t" | grep -Eq -- "$MATCH"; then tag=$t; break; fi
+          done
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag##*v}" >> "$GITHUB_OUTPUT"
+          echo "released ${TAGS:-nothing}; builds ${tag:-nothing}"

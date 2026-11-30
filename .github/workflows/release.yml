@@ -1,0 +1,46 @@
+name: Release
+
+# Every push to main may release, through the kit's own version workflow.
+# The landing already ran the full check and signed its proof. The witness
+# runs the check again beside the version, from a clean checkout, and holds
+# nothing up. Once a version is cut, its major tag (v1) moves to it, since
+# every caller names the kit by its major version.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**/*.md'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  witness:
+    if: ${{ !contains(github.event.head_commit.message, '[skip ci]') }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/test.yml
+
+  version:
+    uses: ./.github/workflows/version.yml
+    with:
+      allowed-signers: ${{ vars.RELEASE_DAMNIT_ALLOWED_SIGNERS }}
+
+  major:
+    needs: version
+    if: needs.version.outputs.tag != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.version.outputs.tag }}
+      - name: Move the major tag
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          set -eu
+          major=${TAG%%.*}
+          git tag -f "$major" "$TAG^{commit}"
+          git push -f origin "refs/tags/$major"
+          echo "$major is now $TAG"
