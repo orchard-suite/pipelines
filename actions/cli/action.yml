@@ -1,0 +1,156 @@
+name: CLI
+description: >
+  Builds a Go command line of a release tag for people's computers, one file
+  a platform named <name>-<os>-<arch>, with their SHA256SUMS, and publishes
+  it as one OCI artifact, <image>:<prefix><version>, one layer a file,
+  signed with cosign keyless as the calling workflow's GitHub identity. A
+  machine or an estate's forge verifies it and serves the files with no
+  GitHub credential. It can also attach the files to the GitHub release.
+  A platform that needs its own runner, such as macOS with cgo and a
+  signing identity, is built by the caller first and handed in as an
+  uploaded artifact (`with`); its files join the sums and the artifact.
+  It checks the tag out itself.
+inputs:
+  tag:
+    description: The release tag to build, such as v1.2.3
+    required: true
+  image:
+    description: The package the artifact is pushed to, such as ghcr.io/acme/app
+    required: true
+  name:
+    description: The program's name, the first word of each file's name
+    required: true
+  package:
+    description: The Go package to build, such as ./cmd/app
+    required: true
+  targets:
+    description: The platforms, os/arch, space separated
+    default: darwin/arm64 linux/amd64
+  version-var:
+    description: The variable -X sets to the version
+    default: main.version
+  version-file:
+    description: The file whose version the tag must match (actions/check-tag)
+    default: VERSION
+  prefix:
+    description: The artifact tag's prefix
+    default: cli-
+  artifact-type:
+    description: The OCI artifact type
+    required: true
+  with:
+    description: An uploaded artifact of files built elsewhere to publish beside these
+    default: ''
+  release-assets:
+    description: "'true' also attaches the files and SHA256SUMS to the GitHub release"
+    default: 'false'
+  sign-sums:
+    description: "'true' also signs SHA256SUMS as a blob, with its bundle SHA256SUMS.sigstore.json among the release's assets"
+    default: 'false'
+  token:
+    description: A token that pushes to the registry and uploads to the release
+    default: ${{ github.token }}
+outputs:
+  digest:
+    description: The signed artifact's digest
+    value: ${{ steps.push.outputs.digest }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@v6
+      with:
+        ref: ${{ inputs.tag }}
+    - id: version
+      uses: orchard-suite/pipelines/actions/check-tag@v2
+      with:
+        tag: ${{ inputs.tag }}
+        file: ${{ inputs.version-file }}
+    - uses: actions/setup-go@v6
+      with:
+        go-version-file: go.mod
+    - uses: actions/download-artifact@v8
+      if: inputs.with != ''
+      with:
+        name: ${{ inputs.with }}
+        path: ${{ runner.temp }}/dist
+    - name: Build
+      shell: bash
+      env:
+        VERSION: ${{ steps.version.outputs.version }}
+        NAME: ${{ inputs.name }}
+        PACKAGE: ${{ inputs.package }}
+        TARGETS: ${{ inputs.targets }}
+        VAR: ${{ inputs.version-var }}
+      run: |
+        set -eu
+        dist="$RUNNER_TEMP/dist"; mkdir -p "$dist"
+        for target in $TARGETS; do
+          os=${target%/*}; arch=${target#*/}; ext=""
+          [ "$os" = windows ] && ext=.exe
+          CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath \
+            -ldflags "-s -w -X ${VAR}=${VERSION}" \
+            -o "$dist/$NAME-$os-$arch$ext" "$PACKAGE"
+        done
+        (cd "$dist" && sha256sum "$NAME"-* > SHA256SUMS && cat SHA256SUMS)
+    - uses: orchard-suite/pipelines/actions/tools@v2
+      with:
+        need: cosign oras
+    - name: Sign the sums
+      if: inputs.sign-sums == 'true'
+      shell: bash
+      working-directory: ${{ runner.temp }}/dist
+      env:
+        IDENTITY: ^https://github.com/${{ github.repository }}/
+      run: |
+        cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS > /dev/null
+        cosign verify-blob --bundle SHA256SUMS.sigstore.json \
+          --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+          --certificate-identity-regexp "$IDENTITY" SHA256SUMS
+    - name: Attach to the release
+      if: inputs.release-assets == 'true'
+      shell: bash
+      working-directory: ${{ runner.temp }}/dist
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        TAG: ${{ inputs.tag }}
+        REPO: ${{ github.repository }}
+      run: |
+        set -eu
+        # GitHub's upload endpoint fails now and then; try again, never stop on one 5xx.
+        for attempt in 1 2 3 4 5; do
+          gh release upload "$TAG" ./* --clobber -R "$REPO" && exit 0
+          echo "upload attempt $attempt failed; trying again" >&2
+          sleep $((attempt * 5))
+        done
+        exit 1
+    - name: Push as an OCI artifact
+      id: push
+      shell: bash
+      working-directory: ${{ runner.temp }}/dist
+      env:
+        REF: ${{ inputs.image }}:${{ inputs.prefix }}${{ steps.version.outputs.version }}
+        VERSION: ${{ steps.version.outputs.version }}
+        TYPE: ${{ inputs.artifact-type }}
+        NAME: ${{ inputs.name }}
+        TOKEN: ${{ inputs.token }}
+        SOURCE: https://github.com/${{ github.repository }}
+      run: |
+        set -eu
+        echo "$TOKEN" | oras login ghcr.io -u "${{ github.actor }}" --password-stdin
+        files=()
+        for f in "$NAME"-*; do files+=("$f:application/octet-stream"); done
+        oras push "$REF" \
+          --artifact-type "$TYPE" \
+          --annotation "org.opencontainers.image.source=$SOURCE" \
+          --annotation "org.opencontainers.image.version=$VERSION" \
+          --format go-template='{{.digest}}' \
+          "${files[@]}" SHA256SUMS:text/plain > "$RUNNER_TEMP/digest.txt"
+        echo "digest=$(cat "$RUNNER_TEMP/digest.txt")" >> "$GITHUB_OUTPUT"
+        {
+          echo "- \`$REF\` ($(cat "$RUNNER_TEMP/digest.txt"))"
+          echo '```'; cat SHA256SUMS; echo '```'
+        } >> "$GITHUB_STEP_SUMMARY"
+    - uses: orchard-suite/pipelines/actions/sign@v2
+      with:
+        refs: ${{ inputs.image }}@${{ steps.push.outputs.digest }}
+        sbom: 'false'

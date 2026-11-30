@@ -1,8 +1,8 @@
 # pipelines
 
-One shape for every release pipeline. A repository calls these reusable
-workflows at the kit's major version, such as `@v1`, and copies none of
-their steps. The kit is a tool beside the Orchard suite, not a member: an
+One shape for every release pipeline. A repository calls this reusable
+workflow and actions at the kit's major version, such as `@v2`, and
+copies none of their steps. The kit is a tool beside the Orchard suite, not a member: an
 estate may use it, and the suite requires nothing of it.
 
 ## How a release runs
@@ -20,19 +20,23 @@ push to `main`:
    never committed, which a working tree hides. A red witness is fixed
    forward.
 
-## The workflows
+## What is in it
 
-| Workflow | What it does |
-| --- | --- |
-| `version.yml` | Verifies the landing proof, cuts the version, and gives the tag to build. Only this job holds the release lock. |
-| `image.yml` | Builds one container image for linux/amd64 with its layer cache in the registry, pushes it by digest, signs it, attests a syft SBOM, verifies both, then tags it. |
-| `cli.yml` | Builds a Go command line for each platform and publishes it as one signed OCI artifact, and optionally as the release's assets. |
-| `plugin.yml` | Zips an agent plugin and publishes it as one signed OCI artifact. |
+`version.yml` is a reusable workflow. It verifies the landing proof, cuts
+the version, and gives the tag to build. Only its job holds the release
+lock, so a release waits for the one before it to tag, never for it to
+build.
 
-The actions they share, also callable on their own:
+Everything that publishes is a composite action, run as a step of the
+caller's own job. That keeps the caller's workflow as the signer: a keyless
+signature names the workflow it was made in, and whoever verifies a release
+checks for the repository that built it, not for this kit.
 
 | Action | What it does |
 | --- | --- |
+| `actions/image` | Builds one container image for linux/amd64 with its layer cache in the registry, pushes it by digest, signs it, attests a syft SBOM, verifies both, then tags it. |
+| `actions/cli` | Builds a Go command line for each platform and publishes it as one signed OCI artifact, and optionally as the release's assets. |
+| `actions/plugin` | Zips an agent plugin and publishes it as one signed OCI artifact. |
 | `actions/sign` | Signs any number of digests at once, attests an SBOM to each image, verifies, then tags. |
 | `actions/check-tag` | Fails unless the tag matches the repository's version file. |
 | `actions/tools` | Puts cosign, syft, and oras on the PATH from their own pinned images. |
@@ -55,19 +59,21 @@ jobs:
       contents: read
     uses: ./.github/workflows/test.yml
   version:
-    uses: orchard-suite/pipelines/.github/workflows/version.yml@v1
+    uses: orchard-suite/pipelines/.github/workflows/version.yml@v2
     with:
       allowed-signers: ${{ vars.RELEASE_DAMNIT_ALLOWED_SIGNERS }}
   image:
     needs: version
     if: needs.version.outputs.tag != ''
-    uses: orchard-suite/pipelines/.github/workflows/image.yml@v1
-    with:
-      tag: ${{ needs.version.outputs.tag }}
-      image: ghcr.io/acme/app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: orchard-suite/pipelines/actions/image@v2
+        with:
+          tag: ${{ needs.version.outputs.tag }}
+          image: ghcr.io/acme/app
 ```
 
-Each workflow's inputs are documented in the file itself.
+Each workflow's and action's inputs are documented in the file itself.
 
 ## Versions
 

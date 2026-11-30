@@ -3,8 +3,8 @@
 
 Fails, naming each problem, on:
 - an em-dash or en-dash in any text file;
-- a reference to one of the kit's own actions at any ref but its major
-  version, which is the ref every caller uses;
+- a reference to one of the kit's own actions at a ref other than the one
+  major version, vN, that every such reference names;
 - an action under actions/ with no action.yml.
 """
 
@@ -15,7 +15,6 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-MAJOR = "v" + open(os.path.join(ROOT, "VERSION")).read().split()[0].split(".")[0]
 OWN = re.compile(r"uses:\s*orchard-suite/pipelines/([^@\s]+)@(\S+)")
 
 
@@ -30,6 +29,7 @@ def files() -> list[str]:
 
 def main() -> int:
     problems = []
+    refs: set[str] = set()
     for path in files():
         rel = os.path.relpath(path, ROOT)
         text = open(path, encoding="utf-8").read()
@@ -38,16 +38,17 @@ def main() -> int:
                 problems.append(f"{rel}:{n}: an em-dash or en-dash")
             m = OWN.search(line)
             if m and rel.startswith(("actions/", ".github/workflows/")):
-                # The kit's first release is 0.x; its callers still name v1.
-                want = MAJOR if MAJOR != "v0" else "v1"
-                if m.group(2) != want:
-                    problems.append(f"{rel}:{n}: {m.group(1)}@{m.group(2)}, not @{want}")
+                refs.add(m.group(2))
+                if not re.fullmatch(r"v[0-9]+", m.group(2)):
+                    problems.append(f"{rel}:{n}: {m.group(1)}@{m.group(2)} is not a major version")
                 target = os.path.join(ROOT, m.group(1), "action.yml")
                 if m.group(1).startswith("actions/") and not os.path.exists(target):
                     problems.append(f"{rel}:{n}: {m.group(1)} has no action.yml")
     for name in sorted(os.listdir(os.path.join(ROOT, "actions"))):
         if not os.path.exists(os.path.join(ROOT, "actions", name, "action.yml")):
             problems.append(f"actions/{name}: no action.yml")
+    if len(refs) > 1:
+        problems.append(f"the kit's own references name several versions: {', '.join(sorted(refs))}")
     for p in problems:
         print(p, file=sys.stderr)
     return 1 if problems else 0

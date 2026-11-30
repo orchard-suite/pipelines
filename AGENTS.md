@@ -1,17 +1,22 @@
 # AGENTS.md
 
-This repository is a kit of reusable GitHub Actions workflows and composite
-actions that release pipelines call at the kit's major version (`@v1`).
+This repository is a kit of one reusable GitHub Actions workflow and the
+composite actions that release pipelines call at the kit's major version
+(`@v2`).
 `README.md` says what each one does.
 
 ## Rules
 
 - A workflow or action here names no estate, no company, no person, and no
   repository but this one. Examples use `acme`.
-- The kit's workflows reach its own actions as
-  `orchard-suite/pipelines/actions/<name>@v1`, never by a relative path: a
-  relative path would resolve in the caller's checkout. `scripts/check.py`
-  fails on any other ref.
+- Whatever signs is a composite action, never a reusable workflow. A keyless
+  signature names the workflow it was made in, and a release's verifiers
+  check for the repository that built it; a reusable workflow would sign as
+  this kit instead.
+- The kit's actions reach each other as
+  `orchard-suite/pipelines/actions/<name>@vN`, all at one major version,
+  never by a relative path: a relative path would resolve in the caller's
+  checkout. `scripts/check.py` fails on anything else.
 - Nothing here runs tests. The caller's check runs on the machine that
   lands, and again as the caller's own witness job.
 - Every third-party action is pinned to a version; every tool image to a

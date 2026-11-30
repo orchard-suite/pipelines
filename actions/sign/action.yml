@@ -27,7 +27,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: orchard-suite/pipelines/actions/tools@v1
+    - uses: orchard-suite/pipelines/actions/tools@v2
       with:
         need: ${{ inputs.sbom == 'true' && 'cosign syft' || 'cosign' }}
     - name: Sign, attest, and verify
