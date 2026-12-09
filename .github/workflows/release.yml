@@ -2,9 +2,10 @@ name: Release
 
 # Every push to main may release, through the kit's own version workflow.
 # The landing already ran the full check and signed its proof. The witness
-# runs the check again beside the version, from a clean checkout, and holds
-# nothing up. Once a version is cut, its major tag (v1) moves to it, since
-# every caller names the kit by its major version.
+# runs the check again in a run of its own (test.yml), from a clean
+# checkout, so this run ends when the release publishes (ORC-5004). Once a
+# version is cut, its major tag (v1) moves to it, since every caller names
+# the kit by its major version.
 on:
   push:
     branches: [main]
@@ -16,12 +17,6 @@ permissions:
   contents: write
 
 jobs:
-  witness:
-    if: ${{ !contains(github.event.head_commit.message, '[skip ci]') }}
-    permissions:
-      contents: read
-    uses: ./.github/workflows/test.yml
-
   version:
     uses: ./.github/workflows/version.yml
     with:

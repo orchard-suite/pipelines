@@ -18,7 +18,7 @@ composite actions that release pipelines call at the kit's major version
   never by a relative path: a relative path would resolve in the caller's
   checkout. `scripts/check.py` fails on anything else.
 - Nothing here runs tests. The caller's check runs on the machine that
-  lands, and again as the caller's own witness job.
+  lands, and again as the caller's own witness, in a run of its own.
 - Every third-party action is pinned to a version; every tool image to a
   version tag.
 - A changed input or output name, or a removed one, is a breaking change:
