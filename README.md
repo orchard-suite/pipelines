@@ -16,7 +16,8 @@ push to `main`:
 2. The build workflows publish what the new tag ships, each signed before
    it is tagged.
 3. Beside them, the repository's own check runs again from a clean
-   checkout, as a witness. It holds nothing up. It catches a file that was
+   checkout, as a witness: its own workflow, started by the same push, so
+   the release run ends when the release publishes. It holds nothing up. It catches a file that was
    never committed, which a working tree hides. A red witness is fixed
    forward.
 
@@ -53,11 +54,6 @@ permissions:
   packages: write
   id-token: write
 jobs:
-  witness:
-    if: ${{ !contains(github.event.head_commit.message, '[skip ci]') }}
-    permissions:
-      contents: read
-    uses: ./.github/workflows/test.yml
   version:
     uses: orchard-suite/pipelines/.github/workflows/version.yml@v2
     with:
@@ -71,6 +67,23 @@ jobs:
         with:
           tag: ${{ needs.version.outputs.tag }}
           image: ghcr.io/acme/app
+```
+
+The witness is the repository's own test workflow, started by the same
+push:
+
+```yaml
+name: Test
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: make check
 ```
 
 Each workflow's and action's inputs are documented in the file itself.
