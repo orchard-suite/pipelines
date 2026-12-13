@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.1.0](https://github.com/orchard-suite/pipelines/compare/v2.0.0...v2.1.0) (2026-12-13)
+
+### Features
+
+* **pipelines:** move a released branch per release ([2d0ce6e](https://github.com/orchard-suite/pipelines/commit/2d0ce6e6512b8dceefe058ea1d8e4d11b724b58c))
+
 ## [2.0.0](https://github.com/orchard-suite/pipelines/compare/v1.1.0...v2.0.0) (2026-11-30)
 
 ### ⚠ BREAKING CHANGES
