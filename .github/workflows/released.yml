@@ -1,0 +1,100 @@
+name: Released
+
+# Moves the caller's branch `released` to a release's commit once everything
+# the release publishes exists and carries the caller's own signature. An
+# estate's deploy tool follows that branch: it reads the commit `released`
+# names and the version file at that commit, and deploys that version. So a
+# release reaches an estate only after all of its artifacts do.
+#
+# A repository calls this last in its release, after every job that
+# publishes, from a workflow of its own that also runs by hand.
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: The tag, branch, or commit to move `released` to
+        type: string
+        required: true
+      artifacts:
+        description: >
+          Every reference the release publishes and signs, one a line, with
+          {version} for the version without its v, such as
+          ghcr.io/acme/app:{version} and ghcr.io/acme/app:cli-{version}
+        type: string
+        required: true
+      version-file:
+        description: The file that holds the version, read as actions/check-tag reads it
+        type: string
+        default: VERSION
+
+permissions:
+  contents: write
+  packages: read
+
+jobs:
+  move:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+      - name: Read the version
+        id: pin
+        env:
+          FILE: ${{ inputs.version-file }}
+        run: |
+          set -eu
+          case "$FILE" in
+            *.json) version=$(jq -r .version "$FILE") ;;
+            *) version=$(awk 'NR==1 {print $1}' "$FILE") ;;
+          esac
+          test -n "$version" && test "$version" != null || { echo "$FILE names no version" >&2; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: orchard-suite/pipelines/actions/tools@v2
+        with:
+          need: cosign
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      # A keyless signature names the workflow that made it, so each
+      # artifact must be signed by a workflow of the calling repository.
+      - name: Check everything is published and signed
+        env:
+          VERSION: ${{ steps.pin.outputs.version }}
+          ARTIFACTS: ${{ inputs.artifacts }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          refs=$(printf '%s\n' "$ARTIFACTS" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^$/d' -e "s/{version}/${VERSION}/g")
+          test -n "$refs" || { echo "artifacts names nothing to check" >&2; exit 1; }
+          for ref in $refs; do
+            cosign verify "$ref" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              --certificate-identity-regexp "^https://github.com/${REPO}/" > /dev/null
+            echo "signed $ref"
+          done
+      # `force=false` makes the server refuse any move that is not a
+      # fast-forward, so the branch only ever moves forward. GitHub refuses
+      # this workflow's token a move to a commit whose workflow files differ
+      # from the default branch's, so a hand run moves it only to such a
+      # commit; a release's own run always can.
+      - name: Move the branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          COMMIT: ${{ steps.pin.outputs.commit }}
+          VERSION: ${{ steps.pin.outputs.version }}
+        run: |
+          set -eu
+          if gh api "repos/${REPO}/git/ref/heads/released" > /dev/null 2>&1; then
+            gh api -X PATCH "repos/${REPO}/git/refs/heads/released" -f sha="$COMMIT" -F force=false > /dev/null
+          else
+            gh api "repos/${REPO}/git/refs" -f ref=refs/heads/released -f sha="$COMMIT" > /dev/null
+          fi
+          echo "released is now ${COMMIT}, version ${VERSION}"

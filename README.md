@@ -20,6 +20,11 @@ push to `main`:
    the release run ends when the release publishes. It holds nothing up. It catches a file that was
    never committed, which a working tree hides. A red witness is fixed
    forward.
+4. Last, `released.yml` checks that everything the release published
+   exists and carries the repository's signature, then moves the branch
+   `released` to the release's commit, fast-forward only. An estate's
+   deploy tool follows that branch and deploys the version its version
+   file names.
 
 ## What is in it
 
@@ -27,6 +32,10 @@ push to `main`:
 the version, and gives the tag to build. Only its job holds the release
 lock, so a release waits for the one before it to tag, never for it to
 build.
+
+`released.yml` is a reusable workflow too. Given the release's tag and
+every artifact it publishes, it verifies each signature and moves the
+branch `released` forward to that tag's commit.
 
 Everything that publishes is a composite action, run as a step of the
 caller's own job. That keeps the caller's workflow as the signer: a keyless
@@ -67,6 +76,35 @@ jobs:
         with:
           tag: ${{ needs.version.outputs.tag }}
           image: ghcr.io/acme/app
+  released:
+    needs: [version, image]
+    uses: ./.github/workflows/released.yml
+    with:
+      ref: ${{ needs.version.outputs.tag }}
+```
+
+The repository's own `released.yml` names what its release publishes, and
+also runs by hand to move the branch to a later release:
+
+```yaml
+name: Released
+on:
+  workflow_call:
+    inputs:
+      ref: { type: string, required: true }
+  workflow_dispatch:
+    inputs:
+      ref: { type: string, required: true }
+permissions:
+  contents: write
+  packages: read
+jobs:
+  move:
+    uses: orchard-suite/pipelines/.github/workflows/released.yml@v2
+    with:
+      ref: ${{ inputs.ref }}
+      artifacts: |
+        ghcr.io/acme/app:{version}
 ```
 
 The witness is the repository's own test workflow, started by the same
