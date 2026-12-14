@@ -64,6 +64,9 @@ jobs:
           verify: 'true'
           allowed-signers: ${{ inputs.allowed-signers }}
           since-last-release: 'true'
+          # Where the push began: a package with no release tag yet is
+          # analyzed from here, not from the tip commit alone.
+          since: ${{ github.event.before }}
           publish: 'true'
       - id: pick
         env:
