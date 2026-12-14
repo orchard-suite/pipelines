@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.1.2](https://github.com/orchard-suite/pipelines/compare/v2.1.1...v2.1.2) (2026-12-14)
+
+### Bug Fixes
+
+* **pipelines:** release a new package from the push ([6fa8100](https://github.com/orchard-suite/pipelines/commit/6fa8100e7f64a3a30f934564c035639ee7187cec))
+
 ## [2.1.1](https://github.com/orchard-suite/pipelines/compare/v2.1.0...v2.1.1) (2026-12-14)
 
 ### Bug Fixes
