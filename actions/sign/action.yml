@@ -10,7 +10,7 @@ inputs:
     description: What to sign, one name@sha256:digest a line
     required: true
   sbom:
-    description: "'true' attests a syft SBOM to each; an artifact that is not an image takes 'false'"
+    description: "'true' attests a syft SBOM of its packages to each; an artifact that is not an image takes 'false'"
     default: 'true'
   tags:
     description: >
@@ -48,8 +48,12 @@ runs:
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             --certificate-identity-regexp "$IDENTITY" > /dev/null
           if [ "$SBOM" = true ]; then
+            # Every package, without the list of files each owns: the public
+            # transparency log refuses an attestation over about 25 MB, and
+            # a large image's file lists alone pass it.
             sbom=$(mktemp)
-            syft "registry:$ref" -o spdx-json > "$sbom"
+            SYFT_FILE_METADATA_SELECTION=none SYFT_RELATIONSHIPS_PACKAGE_FILE_OWNERSHIP=false \
+              syft "registry:$ref" -o spdx-json > "$sbom"
             cosign attest --yes --predicate "$sbom" --type spdxjson "$ref"
             cosign verify-attestation "$ref" --type spdxjson \
               --certificate-oidc-issuer https://token.actions.githubusercontent.com \
