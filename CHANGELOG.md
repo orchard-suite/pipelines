@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.1.1](https://github.com/orchard-suite/pipelines/compare/v2.1.0...v2.1.1) (2026-12-14)
+
+### Bug Fixes
+
+* **pipelines:** attest an sbom the log accepts ([4da70ee](https://github.com/orchard-suite/pipelines/commit/4da70ee415c7600aca80eab041c078567fce08d5))
+
 ## [2.1.0](https://github.com/orchard-suite/pipelines/compare/v2.0.0...v2.1.0) (2026-12-13)
 
 ### Features
