@@ -24,6 +24,12 @@ inputs:
     default: |
       skills skills
       .mcp.json .mcp.json
+  build:
+    description: >
+      A shell command run at the repository's root after the checkout and
+      before the zip, to make a file the zip carries that the repository
+      does not hold, such as a bundled script. Empty runs nothing.
+    default: ''
   token:
     description: A token that pushes to the registry
     default: ${{ github.token }}
@@ -42,6 +48,14 @@ runs:
       with:
         tag: ${{ inputs.tag }}
         file: .claude-plugin/plugin.json
+    - name: Build what the zip carries
+      if: inputs.build != ''
+      shell: bash
+      env:
+        BUILD: ${{ inputs.build }}
+      run: |
+        set -eu
+        bash -euc "$BUILD"
     - name: Zip the plugin
       id: zip
       shell: bash
