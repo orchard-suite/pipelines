@@ -89,8 +89,13 @@ runs:
           for t in $TAGS; do
             t=${t//\{version\}/$VERSION}; t=${t//\{tag\}/$TAG}
             docker buildx imagetools create --tag "$name:$t" "$ref"
-            got=$(docker buildx imagetools inspect "$name:$t" --format '{{json .Manifest.Digest}}' | tr -d '"')
-            [ "$got" = "$digest" ] || { echo "$name:$t is $got, not the signed $digest" >&2; exit 1; }
+            # A registry can say a tag it just took is not found, for a moment.
+            got=; said=
+            for pause in 0 1 2 4 8; do
+              sleep "$pause"
+              if said=$(docker buildx imagetools inspect "$name:$t" --format '{{json .Manifest.Digest}}' 2>&1); then got=$(printf %s "$said" | tr -d '"'); break; fi
+            done
+            [ "$got" = "$digest" ] || { echo "$name:$t is ${got:-unread ($said)}, not the signed $digest" >&2; exit 1; }
             echo "$name:$t is $digest"
           done
         }
