@@ -46,7 +46,7 @@ checks for the repository that built it, not for this kit.
 | --- | --- |
 | `actions/image` | Builds one container image for linux/amd64 with its layer cache in the registry, pushes it by digest, signs it, attests a syft SBOM, verifies both, then tags it. |
 | `actions/cli` | Builds a Go command line for each platform and publishes it as one signed OCI artifact, and optionally as the release's assets. |
-| `actions/plugin` | Zips an agent plugin and publishes it as one signed OCI artifact. |
+| `actions/plugin` | Zips an agent plugin and publishes it as one signed OCI artifact; an optional `build` command first makes a file the zip carries that the repository does not hold. |
 | `actions/sign` | Signs any number of digests at once, attests an SBOM to each image, verifies, then tags. |
 | `actions/check-tag` | Fails unless the tag matches the repository's version file. |
 | `actions/tools` | Puts cosign, syft, and oras on the PATH from their own pinned images. |
