@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.2.0](https://github.com/orchard-suite/pipelines/compare/v2.1.2...v2.2.0) (2026-12-20)
+
+### Features
+
+* **pipelines:** a plugin zip can carry a built file ([fd78172](https://github.com/orchard-suite/pipelines/commit/fd781724598d2993dbbce9ecf36fd88700398042))
+
 ## [2.1.2](https://github.com/orchard-suite/pipelines/compare/v2.1.1...v2.1.2) (2026-12-14)
 
 ### Bug Fixes
