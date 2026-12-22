@@ -59,7 +59,7 @@ jobs:
           fetch-depth: 0
       # At a release tag the action downloads its own binary in seconds.
       - id: release
-        uses: dsswift/release-damnit@v1.16.0
+        uses: dsswift/release-damnit@v1.24.0
         with:
           verify: 'true'
           allowed-signers: ${{ inputs.allowed-signers }}
