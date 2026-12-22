@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.2.2](https://github.com/orchard-suite/pipelines/compare/v2.2.1...v2.2.2) (2026-12-22)
+
+### Bug Fixes
+
+* **pipelines:** print how to move to a breaking change ([f163c9d](https://github.com/orchard-suite/pipelines/commit/f163c9db157d6899dd730390f0ec5cded1d50472))
+
 ## [2.2.1](https://github.com/orchard-suite/pipelines/compare/v2.2.0...v2.2.1) (2026-12-20)
 
 ### Bug Fixes
