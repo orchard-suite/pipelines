@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.2.3](https://github.com/orchard-suite/pipelines/compare/v2.2.2...v2.2.3) (2026-12-28)
+
+### Bug Fixes
+
+* **pipelines:** read a new signature again ([14280dc](https://github.com/orchard-suite/pipelines/commit/14280dc1061d2402a9a9df0eb1b520405166cf34))
+
 ## [2.2.2](https://github.com/orchard-suite/pipelines/compare/v2.2.1...v2.2.2) (2026-12-22)
 
 ### Bug Fixes
