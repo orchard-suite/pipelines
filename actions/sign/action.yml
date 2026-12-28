@@ -38,15 +38,25 @@ runs:
         IDENTITY: ^https://github.com/${{ github.repository }}/
       run: |
         set -eu
+        # A registry can say what it just took is not there, for a moment: a
+        # check reads again before it fails, and prints what it last heard.
+        seen() {
+          for pause in 0 1 2 4 8; do
+            sleep "$pause"
+            if said=$("$@" 2>&1 > /dev/null); then return 0; fi
+          done
+          echo "$said" >&2
+          return 1
+        }
         # Each cosign keeps its own trust cache (TUF_ROOT): processes running
         # at once would otherwise contend for one cache's lock.
         sign() {
           ref=$1
           export TUF_ROOT; TUF_ROOT=$(mktemp -d)
           cosign sign --yes "$ref"
-          cosign verify "$ref" \
+          seen cosign verify "$ref" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-            --certificate-identity-regexp "$IDENTITY" > /dev/null
+            --certificate-identity-regexp "$IDENTITY"
           if [ "$SBOM" = true ]; then
             # Every package, without the list of files each owns: the public
             # transparency log refuses an attestation over about 25 MB, and
@@ -55,9 +65,9 @@ runs:
             SYFT_FILE_METADATA_SELECTION=none SYFT_RELATIONSHIPS_PACKAGE_FILE_OWNERSHIP=false \
               syft "registry:$ref" -o spdx-json > "$sbom"
             cosign attest --yes --predicate "$sbom" --type spdxjson "$ref"
-            cosign verify-attestation "$ref" --type spdxjson \
+            seen cosign verify-attestation "$ref" --type spdxjson \
               --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-              --certificate-identity-regexp "$IDENTITY" > /dev/null
+              --certificate-identity-regexp "$IDENTITY"
           fi
         }
         dir=$(mktemp -d); i=0
