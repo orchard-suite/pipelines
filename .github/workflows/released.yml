@@ -93,6 +93,12 @@ jobs:
         run: |
           set -eu
           if gh api "repos/${REPO}/git/ref/heads/released" > /dev/null 2>&1; then
+            # Two releases close together finish in either order: one the branch is already past has nothing to move.
+            stands=$(gh api "repos/${REPO}/compare/${COMMIT}...released" --jq .status)
+            if [ "$stands" = ahead ] || [ "$stands" = identical ]; then
+              echo "released is already at or past ${COMMIT}, version ${VERSION}"
+              exit 0
+            fi
             gh api -X PATCH "repos/${REPO}/git/refs/heads/released" -f sha="$COMMIT" -F force=false > /dev/null
           else
             gh api "repos/${REPO}/git/refs" -f ref=refs/heads/released -f sha="$COMMIT" > /dev/null
