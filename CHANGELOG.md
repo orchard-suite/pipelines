@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.2.4](https://github.com/orchard-suite/pipelines/compare/v2.2.3...v2.2.4) (2026-12-29)
+
+### Bug Fixes
+
+* **pipelines:** skip a move released is past ([27299e5](https://github.com/orchard-suite/pipelines/commit/27299e56aab43553042575c304a1ab8f523be2f2))
+
 ## [2.2.3](https://github.com/orchard-suite/pipelines/compare/v2.2.2...v2.2.3) (2026-12-28)
 
 ### Bug Fixes
