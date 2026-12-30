@@ -54,6 +54,11 @@ outputs:
   digest:
     description: The signed artifact's digest
     value: ${{ steps.push.outputs.digest }}
+  dist:
+    description: >
+      The folder that holds the built files and SHA256SUMS, for a later step
+      of the same job that ships the very same programs, such as a plugin
+    value: ${{ steps.build.outputs.dist }}
 runs:
   using: composite
   steps:
@@ -74,6 +79,7 @@ runs:
         name: ${{ inputs.with }}
         path: ${{ runner.temp }}/dist
     - name: Build
+      id: build
       shell: bash
       env:
         VERSION: ${{ steps.version.outputs.version }}
@@ -92,6 +98,7 @@ runs:
             -o "$dist/$NAME-$os-$arch$ext" "$PACKAGE"
         done
         (cd "$dist" && sha256sum "$NAME"-* > SHA256SUMS && cat SHA256SUMS)
+        echo "dist=$dist" >> "$GITHUB_OUTPUT"
     - uses: orchard-suite/pipelines/actions/tools@v2
       with:
         need: cosign oras
