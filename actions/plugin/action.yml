@@ -30,13 +30,21 @@ inputs:
       before the zip, to make a file the zip carries that the repository
       does not hold, such as a bundled script. Empty runs nothing.
     default: ''
+  release-assets:
+    description: >
+      'true' also attaches the zip to the GitHub release, so a marketplace
+      can take it from a plain https address, pinned by its sha256
+    default: 'false'
   token:
-    description: A token that pushes to the registry
+    description: A token that pushes to the registry and uploads to the release
     default: ${{ github.token }}
 outputs:
   digest:
     description: The signed artifact's digest
     value: ${{ steps.push.outputs.digest }}
+  sha256:
+    description: The zip's sha256, which a marketplace pins it by
+    value: ${{ steps.zip.outputs.sha256 }}
 runs:
   using: composite
   steps:
@@ -107,3 +115,21 @@ runs:
       with:
         refs: ${{ inputs.image }}@${{ steps.push.outputs.digest }}
         sbom: 'false'
+    # Last, so a zip on the release is one whose signed artifact exists.
+    - name: Attach to the release
+      if: inputs.release-assets == 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        TAG: ${{ inputs.tag }}
+        REPO: ${{ github.repository }}
+        FILE: ${{ steps.zip.outputs.file }}
+      run: |
+        set -eu
+        # GitHub's upload endpoint fails now and then; try again, never stop on one 5xx.
+        for attempt in 1 2 3 4 5; do
+          gh release upload "$TAG" "$FILE" --clobber -R "$REPO" && exit 0
+          echo "upload attempt $attempt failed; trying again" >&2
+          sleep $((attempt * 5))
+        done
+        exit 1
