@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.3.0](https://github.com/orchard-suite/pipelines/compare/v2.2.4...v2.3.0) (2026-12-30)
+
+### Features
+
+* **pipelines:** ship one build in a plugin too ([6f338ad](https://github.com/orchard-suite/pipelines/commit/6f338ad76fde8cc9ddae09c3ba93ad259347e14d))
+
 ## [2.2.4](https://github.com/orchard-suite/pipelines/compare/v2.2.3...v2.2.4) (2026-12-29)
 
 ### Bug Fixes
