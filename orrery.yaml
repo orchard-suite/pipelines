@@ -1,0 +1,55 @@
+# What this repository says about itself to the Orrery of an estate that reads
+# it: the forge reader reads this file with the repository.
+service: github/orchard-suite/pipelines
+# What the pipeline kit lets a repository do. `jobs` are the workflows and
+# the actions a pipeline calls. An id never changes: a commit names one as
+# `Feature: <id>`. A change that adds or removes a way in changes this list
+# in the same commit.
+domains:
+- id: versions
+  title: Versions and proof
+- id: artifacts
+  title: What a release publishes
+features:
+- id: version
+  title: A version cut from what landed
+  domain: versions
+  status: released
+  surfaces:
+    jobs: [workflow version, workflow release]
+- id: released-branch
+  title: A branch that follows each release
+  domain: versions
+  status: released
+  surfaces:
+    jobs: [workflow released]
+- id: check-tag
+  title: A tag checked before it builds
+  domain: versions
+  status: released
+  surfaces:
+    jobs: [action check-tag]
+- id: image
+  title: A container image, built and published
+  domain: artifacts
+  status: released
+  surfaces:
+    jobs: [action image]
+- id: cli
+  title: A command line tool, built for each platform
+  domain: artifacts
+  status: released
+  surfaces:
+    jobs: [action cli]
+- id: plugin
+  title: An agent plugin, packed and published
+  domain: artifacts
+  status: released
+  surfaces:
+    jobs: [action plugin]
+- id: signing
+  title: Signatures and the list of parts
+  domain: artifacts
+  status: released
+  surfaces:
+    jobs: [action sign, action tools]
