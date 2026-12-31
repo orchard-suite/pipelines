@@ -146,12 +146,20 @@ runs:
         echo "$TOKEN" | oras login ghcr.io -u "${{ github.actor }}" --password-stdin
         files=()
         for f in "$NAME"-*; do files+=("$f:application/octet-stream"); done
-        oras push "$REF" \
-          --artifact-type "$TYPE" \
-          --annotation "org.opencontainers.image.source=$SOURCE" \
-          --annotation "org.opencontainers.image.version=$VERSION" \
-          --format go-template='{{.digest}}' \
-          "${files[@]}" SHA256SUMS:text/plain > "$RUNNER_TEMP/digest.txt"
+        # A registry can lose a layer it just took and refuse the artifact that
+        # names it; push again, never stop on one refusal.
+        pushed=false
+        for attempt in 1 2 3 4 5; do
+          oras push "$REF" \
+            --artifact-type "$TYPE" \
+            --annotation "org.opencontainers.image.source=$SOURCE" \
+            --annotation "org.opencontainers.image.version=$VERSION" \
+            --format go-template='{{.digest}}' \
+            "${files[@]}" SHA256SUMS:text/plain > "$RUNNER_TEMP/digest.txt" && { pushed=true; break; }
+          echo "push attempt $attempt failed; trying again" >&2
+          sleep $((attempt * 5))
+        done
+        [ "$pushed" = true ] || exit 1
         echo "digest=$(cat "$RUNNER_TEMP/digest.txt")" >> "$GITHUB_OUTPUT"
         {
           echo "- \`$REF\` ($(cat "$RUNNER_TEMP/digest.txt"))"
