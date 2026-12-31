@@ -70,8 +70,12 @@ runs:
         registry: ghcr.io
         username: ${{ github.actor }}
         password: ${{ inputs.token }}
+    # A registry can lose a layer it just took and refuse the image that names
+    # it. The builder still holds every layer, so a second push sends only what
+    # is missing. A build that is broken fails both times.
     - uses: docker/build-push-action@v6
-      id: push
+      id: first
+      continue-on-error: true
       with:
         context: .
         file: ${{ inputs.file }}
@@ -88,7 +92,42 @@ runs:
           org.opencontainers.image.description=${{ inputs.description }}
         # A cache that is not there yet, on the first build, is skipped.
         cache-from: type=registry,ref=${{ inputs.image }}:${{ inputs.cache }}
-        cache-to: type=registry,ref=${{ inputs.image }}:${{ inputs.cache }},mode=max
+        # A cache the registry refuses costs the next build time, never this release.
+        cache-to: type=registry,ref=${{ inputs.image }}:${{ inputs.cache }},mode=max,ignore-error=true
+    - name: Wait before the second push
+      if: steps.first.outcome == 'failure'
+      shell: bash
+      run: |
+        echo "::warning::the image was not pushed; trying once more in 30 seconds"
+        sleep 30
+    - uses: docker/build-push-action@v6
+      id: again
+      if: steps.first.outcome == 'failure'
+      with:
+        context: .
+        file: ${{ inputs.file }}
+        target: ${{ inputs.target }}
+        platforms: linux/amd64
+        build-args: |
+          VERSION=${{ steps.version.outputs.version }}
+          ${{ inputs.build-args }}
+        # By digest only: the tags come last, once the image is signed.
+        outputs: type=image,name=${{ inputs.image }},push-by-digest=true,name-canonical=true,push=true
+        labels: |
+          org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          org.opencontainers.image.version=${{ steps.version.outputs.version }}
+          org.opencontainers.image.description=${{ inputs.description }}
+        # A cache that is not there yet, on the first build, is skipped.
+        cache-from: type=registry,ref=${{ inputs.image }}:${{ inputs.cache }}
+        # A cache the registry refuses costs the next build time, never this release.
+        cache-to: type=registry,ref=${{ inputs.image }}:${{ inputs.cache }},mode=max,ignore-error=true
+    - id: push
+      shell: bash
+      env:
+        DIGEST: ${{ steps.again.outputs.digest || steps.first.outputs.digest }}
+      run: |
+        test -n "$DIGEST" || { echo "the push gave no digest" >&2; exit 1; }
+        echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
     - uses: orchard-suite/pipelines/actions/sign@v2
       with:
         refs: ${{ inputs.image }}@${{ steps.push.outputs.digest }}
