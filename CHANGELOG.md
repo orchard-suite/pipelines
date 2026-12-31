@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.3.1](https://github.com/orchard-suite/pipelines/compare/v2.3.0...v2.3.1) (2026-12-31)
+
+### Bug Fixes
+
+* **pipelines:** push again when a registry refuses ([04193e1](https://github.com/orchard-suite/pipelines/commit/04193e18e86195c2fd9492b6b991edcabb81a608))
+
 ## [2.3.0](https://github.com/orchard-suite/pipelines/compare/v2.2.4...v2.3.0) (2026-12-30)
 
 ### Features
