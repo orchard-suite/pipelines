@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.3.2](https://github.com/orchard-suite/pipelines/compare/v2.3.1...v2.3.2) (2026-12-31)
+
+### Bug Fixes
+
+* **pipelines:** take up a release cut short ([d90dae1](https://github.com/orchard-suite/pipelines/commit/d90dae1a293425e235be2105c5c2d97f7e41a3b5))
+
 ## [2.3.1](https://github.com/orchard-suite/pipelines/compare/v2.3.0...v2.3.1) (2026-12-31)
 
 ### Bug Fixes
