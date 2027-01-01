@@ -27,7 +27,8 @@ composite actions that release pipelines call at the kit's major version
 ## Check
 
 `make check` runs `actionlint` and `python3 scripts/check.py`, then `hedge
-audit` where hedge is installed.
+audit` where hedge is installed. First it runs `make scan`, which fails on a
+security flaw the change adds, where code-scan is installed.
 
 ## Delivery
 
